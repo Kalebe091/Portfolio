@@ -23,54 +23,84 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- 2. Smooth Scrolling & Active Link highlighting ---
-    const navLinks = document.querySelectorAll('.nav-link');
-    
+    // --- 2. Smooth Scrolling & Active Link Highlighting ---
+    const headerBar = document.querySelector('#main-header .nav-container');
+    const navLinks = document.querySelectorAll('#main-header .nav-link[href^="#"]');
+    const navTargets = new Map();
+
     navLinks.forEach(link => {
-        link.addEventListener('click', function(e) {
-            const targetId = this.getAttribute('href');
-            if(targetId.startsWith('#')) {
-                e.preventDefault();
-                
-                navLinks.forEach(l => l.classList.remove('active'));
-                this.classList.add('active');
+        const hash = link.getAttribute('href');
+        const target = hash === '#' ? null : document.getElementById(hash.slice(1));
+        if (target) navTargets.set(hash, target);
+    });
 
-                if(mobileNav.style.display === 'flex') {
-                    mobileNav.style.display = 'none';
-                    iconBars.style.display = 'block';
-                    iconTimes.style.display = 'none';
-                }
+    function updateActiveLink() {
+        const headerBottom = headerBar.getBoundingClientRect().bottom;
+        const page = document.scrollingElement;
+        const atBottom = page.scrollTop > 0 &&
+            page.scrollHeight - page.clientHeight - page.scrollTop <= 1;
+        let activeHash = '#';
 
-                if(targetId === '#') {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                    return;
-                }
-                
-                const targetElement = document.querySelector(targetId);
-                if(targetElement) {
-                    const headerOffset = document.getElementById('main-header').offsetHeight;
-                    const elementPosition = targetElement.getBoundingClientRect().top;
-                    const offsetPosition = elementPosition + window.scrollY - headerOffset;
-                    
-                    window.scrollTo({
-                        top: offsetPosition,
-                        behavior: 'smooth'
-                    });
-                }
+        for (const [hash, target] of navTargets) {
+            const top = target.getBoundingClientRect().top;
+            // A short final section can be visible before it reaches the header.
+            if (top <= headerBottom + 1 || (atBottom && top < page.clientHeight)) {
+                activeHash = hash;
             }
+        }
+
+        navLinks.forEach(link => {
+            const isActive = link.getAttribute('href') === activeHash;
+            link.classList.toggle('active', isActive);
+            if (isActive) {
+                link.setAttribute('aria-current', 'location');
+            } else {
+                link.removeAttribute('aria-current');
+            }
+        });
+    }
+
+    navLinks.forEach(link => {
+        link.addEventListener('click', event => {
+            const hash = link.getAttribute('href');
+            const target = navTargets.get(hash);
+            if (hash !== '#' && !target) return;
+
+            event.preventDefault();
+
+            if (mobileNav.style.display === 'flex') {
+                mobileNav.style.display = 'none';
+                iconBars.style.display = 'block';
+                iconTimes.style.display = 'none';
+            }
+
+            const top = target
+                ? window.scrollY + target.getBoundingClientRect().top - headerBar.getBoundingClientRect().bottom
+                : 0;
+            window.scrollTo({ top, behavior: 'smooth' });
         });
     });
 
     // --- 3. Return to Top Button ---
     const returnBtn = document.getElementById('return-button');
-    
-    window.addEventListener('scroll', () => {
-        if (window.scrollY > 300) {
-            returnBtn.style.display = 'block';
-        } else {
-            returnBtn.style.display = 'none';
+    let scrollFrame = null;
+
+    function updateScrollState() {
+        scrollFrame = null;
+        updateActiveLink();
+        returnBtn.style.display = window.scrollY > 300 ? 'block' : 'none';
+    }
+
+    function scheduleScrollUpdate() {
+        if (scrollFrame === null) {
+            scrollFrame = window.requestAnimationFrame(updateScrollState);
         }
-    });
+    }
+
+    window.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
+    window.addEventListener('resize', scheduleScrollUpdate);
+    window.addEventListener('pageshow', scheduleScrollUpdate);
+    updateScrollState();
 
     returnBtn.addEventListener('click', () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
